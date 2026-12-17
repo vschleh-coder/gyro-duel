@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Gyro Duel</title>
-<meta name="claude:search" content="A two-player phone dueling game that reads each phone's gyroscope. Each player picks a theme such as a wizard duel, cowboy showdown or alien standoff, holds a starting pose, and races to snap their phone into the strike pose when the signal fires. Best two out of three rounds wins, like a quick-draw reaction game.">
+<meta name="claude:search" content="A two-player phone dueling game with spoken round calls that reads each phone's gyroscope. Each player picks a theme such as a wizard duel, cowboy showdown or alien standoff, holds a starting pose, and races to snap their phone into the strike pose when the signal fires. Best two out of three rounds wins, like a quick-draw reaction game.">
 <meta name="theme-color" content="#14102b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rye&family=Orbitron:wght@600;800&family=Archivo:wght@400;600;800&display=swap">
@@ -171,11 +171,18 @@ function currentUp(t){
 
 /* ---------- sound ---------- */
 let actx=null;
-function unlockAudio(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch{}}
+function unlockAudio(){primeVoice();try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch{}}
 function beep(freq=880,dur=.18,type='square',vol=.25){
   if(!actx)return;try{const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.value=freq;g.gain.value=vol;
   g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+dur);o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+dur)}catch{}
 }
+let voiceOn=store.get('voice',true);
+const synth=window.speechSynthesis;
+function say(text,{rate=1,pitch=1,onstart}={}){
+  if(!voiceOn||!synth||!text)return false;
+  try{const u=new SpeechSynthesisUtterance(text);u.rate=rate;u.pitch=pitch;u.volume=1;if(onstart)u.onstart=onstart;synth.cancel();synth.speak(u);return true}catch{return false}
+}
+function primeVoice(){try{if(synth&&voiceOn){const u=new SpeechSynthesisUtterance(' ');u.volume=0;synth.speak(u)}}catch{}}
 const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch{}};
 let wake=null;
 async function keepAwake(){try{wake=await navigator.wakeLock?.request('screen')}catch{}}
@@ -193,10 +200,12 @@ function home(){
       <button id="pick" class="ghost">Your theme: ${esc(t.name)}</button>
       <div class="row"><button id="host">Start a duel</button><button id="join">Join a duel</button></div>
       <button id="cpu" class="ghost">Practice against the computer</button>
+      <button id="vc" class="ghost" aria-pressed="${voiceOn}">Voice calls: ${voiceOn?'on':'off'}</button>
       <p class="small muted">Each player uses their own phone. One starts a duel and reads out the code, the other joins with it.</p>
     </div>`;
   $('nm').oninput=e=>{me.name=e.target.value.trim();store.set('name',me.name)};
   $('pick').onclick=()=>pickTheme(home);
+  $('vc').onclick=()=>{voiceOn=!voiceOn;store.set('voice',voiceOn);home();if(voiceOn){primeVoice();say('Voice calls on')}};
   $('host').onclick=()=>{unlockAudio();ensureMotion();hostScreen()};
   $('join').onclick=()=>{unlockAudio();ensureMotion();joinScreen()};
   $('cpu').onclick=()=>{unlockAudio();ensureMotion();startDuel({cpu:true})};
@@ -372,7 +381,9 @@ function enterSet(d){
   d.phase='set';d.holdSince=0;setR('');
   $('sig').classList.add('hide');$('res').innerHTML='';$('act').innerHTML='';
   simVal=0;if($('sim'))$('sim').value=0;
-  d.say(`Round ${d.score[0]+d.score[1]+1}. Get into your starting position.`);
+  const rn=d.score[0]+d.score[1]+1;
+  d.say(`Round ${rn}. Get into your starting position.`);
+  say(`Round ${rn}. Get in position.`);
   $('ps').textContent=t.start.label;
 }
 function maybeGo(d){
@@ -385,6 +396,8 @@ function maybeGo(d){
 function localGo(d,delay){
   d.phase='wait';d.drawAt=performance.now()+delay;
   d.say('Steady… hold still.');
+  say('Ready.',{rate:.9});
+  if(delay>1600)setTimeout(()=>{if(d.phase==='wait')say('Steady.',{rate:.85})},Math.min(1200,delay-1400));
 }
 function finish(d,r){
   if(d.mine)return;
@@ -412,6 +425,7 @@ function showOutcome(d,o){
   $('ps').textContent='';
   const won=o.score[0]>=2,lost=o.score[1]>=2;
   if(o.winner==='me'){beep(660,.12);setTimeout(()=>beep(990,.2),130)}else if(o.winner==='them')beep(220,.3,'triangle');
+  say(won?'You win the duel!':lost?`${d.rival.name} wins the duel.`:o.winner==='me'?'You take the round.':o.winner==='them'?`${d.rival.name} takes the round.`:o.myFalse?'Too soon!':'Go again.');
   if(won||lost){
     d.say(won?'You win the duel!':`${d.rival.name} wins the duel.`);
     $('sig').textContent=won?'Victory':'Defeat';$('sig').classList.remove('hide');
@@ -441,10 +455,14 @@ function tick(){
     const a=angle(u,t.start.u);
     if(a>START_TOL+15){finish(d,{false:true});return}
     if(now>=d.drawAt){
-      d.phase='draw';d.drawT=d.drawAt;
-      const s=$('sig');s.textContent=t.signal;s.classList.remove('hide');s.classList.remove('flash');void s.offsetWidth;s.classList.add('flash');
-      $('ps').textContent=t.end.label;d.say('');beep(1046,.22);buzz(120);
+      d.phase='calling';
+      // the clock starts when the voice actually starts speaking, so a slow speech engine never costs a player time
+      const go=()=>{if(d.phase!=='calling')return;d.phase='draw';d.drawT=performance.now();showSignal(d,t)};
+      const spoke=say(t.signal.replace(/!+$/,'')+'!',{rate:1.15,pitch:1.1,onstart:go});
+      if(spoke){setTimeout(go,700)}else go();
     }
+  }else if(d.phase==='calling'){
+    if(angle(u,t.start.u)>START_TOL+15)finish(d,{false:true});
   }else if(d.phase==='draw'){
     const a=angle(u,t.end.u);
     m.firstChild.style.width=Math.max(0,100-a/1.8)+'%';m.classList.toggle('ok',a<=END_TOL);
@@ -452,6 +470,10 @@ function tick(){
     else if(now-d.drawT>TIMEOUT_MS)finish(d,{ms:null});
   }
 }
+function showSignal(d,t){{
+      const s=$('sig');s.textContent=t.signal;s.classList.remove('hide');s.classList.remove('flash');void s.offsetWidth;s.classList.add('flash');
+      $('ps').textContent=t.end.label;d.say('');if(!voiceOn||!synth)beep(1046,.22);buzz(120);
+}}
 let looping=false;
 function loop(){if(looping)return;looping=true;const f=()=>{if(!duel){looping=false;return}tick();requestAnimationFrame(f)};requestAnimationFrame(f)}
 
