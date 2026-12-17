@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gyro Duel</title>
+<meta name="claude:search" content="A two-player phone dueling game that reads each phone's gyroscope. Each player picks a theme such as a wizard duel, cowboy showdown or alien standoff, holds a starting pose, and races to snap their phone into the strike pose when the signal fires. Best two out of three rounds wins, like a quick-draw reaction game.">
+<meta name="theme-color" content="#14102b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rye&family=Orbitron:wght@600;800&family=Archivo:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#14102b;--ink:#f6f1e7;--acc:#f2c14e;--sup:#6c4bd8;--muted:rgba(246,241,231,.72);--font:'Cinzel',serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Archivo',system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;transition:background .4s}
+main{min-height:100%;display:flex;flex-direction:column;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));max-width:720px;margin:0 auto}
+h1,h2{font-family:var(--font);line-height:1.05;margin:0 0 8px;letter-spacing:.01em}
+h1{font-size:clamp(36px,10vw,52px)}
+h2{font-size:clamp(26px,7vw,36px)}
+p{margin:0 0 12px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+button,.btn{font:600 17px/1.2 'Archivo',sans-serif;min-height:52px;padding:12px 18px;border-radius:14px;border:2px solid var(--acc);background:var(--acc);color:#1a1206;cursor:pointer;width:100%;touch-action:manipulation}
+button.ghost{background:transparent;color:var(--ink);border-color:rgba(255,255,255,.35)}
+button:disabled{opacity:.45}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}
+input,select{font:16px 'Archivo',sans-serif;min-height:48px;width:100%;padding:10px 12px;border-radius:12px;border:2px solid rgba(255,255,255,.3);background:rgba(0,0,0,.25);color:var(--ink)}
+label{display:block;font-weight:600;margin:12px 0 4px}
+.stack{display:grid;gap:12px}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row>*{flex:1 1 140px}
+.hero{display:flex;justify-content:center;align-items:flex-end;gap:2%;margin:8px 0 16px;min-height:28vh}
+.hero svg{width:30%;max-width:170px;height:auto}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.tcard{border-radius:18px;padding:12px;border:3px solid transparent;cursor:pointer;text-align:center;color:var(--tink);min-height:auto;display:block}
+.tcard svg{width:70%;height:auto;display:block;margin:0 auto 6px}
+.tcard b{display:block;font-size:20px;line-height:1.1}
+.tcard span{font-size:13px;opacity:.85;display:block;margin-top:4px}
+.tcard[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
+.code{font:800 clamp(48px,16vw,84px)/1 'Orbitron',monospace;letter-spacing:.12em;text-align:center;padding:16px;border-radius:18px;background:rgba(0,0,0,.3);margin:8px 0}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.top button{width:auto;min-height:44px;padding:8px 14px}
+/* duel */
+#duel{flex:1;display:flex;flex-direction:column;margin:calc(-1*max(16px,env(safe-area-inset-top))) calc(-1*max(16px,env(safe-area-inset-right))) calc(-1*max(16px,env(safe-area-inset-bottom))) calc(-1*max(16px,env(safe-area-inset-left)));min-height:100vh}
+.rival,.me{position:relative;display:flex;align-items:center;gap:12px;padding:14px 16px}
+.rival{background:var(--rbg);color:var(--rink);padding-top:max(14px,env(safe-area-inset-top))}
+.rival svg{width:64px;height:auto;transform:scaleX(-1)}
+.me{flex:1;flex-direction:column;justify-content:center;text-align:center;background:var(--bg);padding-bottom:max(16px,env(safe-area-inset-bottom))}
+.me svg.fig{width:min(42vw,190px);height:auto}
+.pips{display:flex;gap:6px;margin-top:4px}.pip{width:14px;height:14px;border-radius:50%;border:2px solid currentColor}.pip.on{background:currentColor}
+.who{flex:1}.who b{font-family:var(--rfont);font-size:20px;display:block;line-height:1.1}
+.signal{font-family:var(--font);font-size:clamp(64px,22vw,140px);line-height:1;color:var(--acc);text-shadow:0 4px 0 rgba(0,0,0,.35);margin:8px 0}
+.status{font-size:20px;font-weight:600;min-height:2.6em;max-width:30ch;margin:8px auto}
+.meter{width:min(100%,360px);height:16px;border-radius:9px;background:rgba(0,0,0,.35);overflow:hidden;margin:6px auto}
+.meter i{display:block;height:100%;width:0;background:var(--acc);transition:width .08s linear}
+.meter.ok i{background:#7dff6a}
+.pose{font-size:15px;color:var(--muted);max-width:34ch;margin:0 auto}
+.flash{animation:fl .5s ease-out}
+@keyframes fl{0%{transform:scale(1.4)}100%{transform:scale(1)}}
+.sim{width:min(100%,360px);margin:12px auto 0;text-align:left}
+.sim input{padding:0;min-height:44px;accent-color:var(--acc)}
+.result{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(100%,360px);margin:8px auto}
+.result div{background:rgba(0,0,0,.3);border-radius:12px;padding:10px}
+.result b{display:block;font-size:24px}
+.hide{display:none!important}
+.note{background:rgba(0,0,0,.3);border-radius:14px;padding:12px 14px;font-size:15px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app"><p>Loading Gyro Duel…</p></main>
+<script src="peerjs.min.js" defer></script>
+<script>
+{
+/* ---------- themes ---------- */
+// A pose is the "up" direction in the phone's own frame: x = right edge, y = top edge, z = out of the screen.
+// (0,1,0) phone upright pointing at the sky, (0,-1,0) pointing at the floor, (0,0,1) flat with screen up.
+const BUILTIN = [
+  {id:'wizard',name:'Wizard duel',hero:'Wizard',signal:'Cast!',art:'wizard',font:'Cinzel',bg:'#1d1446',ink:'#f6f1e7',acc:'#f2c14e',
+   start:{label:'Wand raised straight overhead, phone pointing at the sky',u:[0,1,0]},
+   end:{label:'Thrust the wand at your rival: phone pointing forward, screen up',u:[0,0,1]}},
+  {id:'cowboy',name:'Cowboy showdown',hero:'Gunslinger',signal:'Draw!',art:'cowboy',font:'Rye',bg:'#b8532a',ink:'#fff4dc',acc:'#ffe08a',
+   start:{label:'Hand at your hip, phone pointing down at the ground',u:[0,-1,0]},
+   end:{label:'Draw and aim: phone pointing at your rival, screen up',u:[0,0,1]}},
+  {id:'alien',name:'Alien standoff',hero:'Alien',signal:'Fire!',art:'alien',font:'Orbitron',bg:'#0c1f2b',ink:'#e8fff0',acc:'#7dff6a',
+   start:{label:'Blaster tucked at your chest, phone turned on its side',u:[1,0,0]},
+   end:{label:'Snap it level and aim: phone pointing forward, screen up',u:[0,0,1]}}
+];
+const START_TOL=35, END_TOL=30, HOLD_MS=800, TIMEOUT_MS=4000;
+
+const store={get(k,d){try{const v=localStorage.getItem('gyroduel.'+k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem('gyroduel.'+k,JSON.stringify(v))}catch{}}};
+let custom=store.get('custom',[]);
+const allThemes=()=>BUILTIN.concat(custom);
+const themeById=id=>allThemes().find(t=>t.id===id)||BUILTIN[0];
+let me={name:store.get('name',''),theme:store.get('theme','wizard')};
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const app=$('app');
+
+/* ---------- art ---------- */
+function art(kind,acc,ink,cls=''){
+  const skin='#f1c9a5';
+  const parts={
+    wizard:`<path d="M30 150 L60 62 L90 150Z" fill="#5a3fc0"/><path d="M42 150 L60 92 L78 150Z" fill="#3d2a8a"/>
+      <circle cx="60" cy="56" r="14" fill="${skin}"/><path d="M48 62 Q60 92 72 62 Q60 70 48 62Z" fill="#e9e4f5"/>
+      <path d="M36 46 L84 46 L78 40 L42 40Z" fill="#2b1d66"/><path d="M44 42 L60 4 L76 42Z" fill="#2b1d66"/>
+      <circle cx="58" cy="26" r="2.4" fill="${acc}"/><circle cx="66" cy="34" r="1.8" fill="${acc}"/>
+      <path d="M84 96 L104 40" stroke="#6b4423" stroke-width="5" stroke-linecap="round"/>
+      <path d="M104 26 l3 8 8 1 -6 5 2 8 -7 -4 -7 4 2 -8 -6 -5 8 -1z" fill="${acc}"/>
+      <path d="M74 96 Q82 100 86 94" stroke="#5a3fc0" stroke-width="10" fill="none" stroke-linecap="round"/>`,
+    cowboy:`<path d="M38 150 L44 86 L76 86 L82 150Z" fill="#6b3b1f"/><path d="M44 86 L76 86 L72 118 L48 118Z" fill="#c9a36a"/>
+      <path d="M52 86 L60 100 L68 86Z" fill="#a8322a"/><rect x="44" y="116" width="32" height="6" fill="#2a160b"/><rect x="56" y="115" width="8" height="8" fill="${acc}"/>
+      <circle cx="60" cy="66" r="15" fill="${skin}"/><path d="M48 72 Q60 80 72 72" stroke="#5a3620" stroke-width="3" fill="none"/>
+      <path d="M22 52 Q60 64 98 52 Q92 60 60 62 Q28 60 22 52Z" fill="#4a2a14"/><path d="M42 54 Q44 28 60 30 Q76 28 78 54Z" fill="#5c3418"/>
+      <rect x="42" y="48" width="36" height="5" fill="#2a160b"/>
+      <path d="M76 98 L96 104" stroke="#6b3b1f" stroke-width="10" stroke-linecap="round"/>
+      <path d="M94 98 h20 v6 h-12 l-2 8 h-6z" fill="#3a3a44"/>`,
+    alien:`<path d="M40 150 Q38 100 60 96 Q82 100 80 150Z" fill="#5b5f74"/><path d="M48 110 h24 v10 h-24z" fill="${acc}" opacity=".85"/>
+      <ellipse cx="60" cy="60" rx="26" ry="30" fill="#8fe07a"/>
+      <ellipse cx="49" cy="60" rx="9" ry="13" fill="#0a0f14" transform="rotate(-20 49 60)"/><ellipse cx="71" cy="60" rx="9" ry="13" fill="#0a0f14" transform="rotate(20 71 60)"/>
+      <circle cx="47" cy="55" r="2.5" fill="#fff"/><circle cx="69" cy="55" r="2.5" fill="#fff"/>
+      <path d="M50 32 L40 10 M70 32 L80 10" stroke="#8fe07a" stroke-width="3"/><circle cx="40" cy="9" r="5" fill="${acc}"/><circle cx="80" cy="9" r="5" fill="${acc}"/>
+      <path d="M78 112 L96 106" stroke="#5b5f74" stroke-width="10" stroke-linecap="round"/>
+      <path d="M92 98 h18 l6 4 -6 4 h-18z" fill="#c9cede"/><circle cx="117" cy="102" r="3" fill="${acc}"/>`,
+    knight:`<path d="M36 150 L42 88 L78 88 L84 150Z" fill="#8a93a6"/><path d="M50 88 h20 v62 h-20z" fill="${acc}" opacity=".8"/>
+      <path d="M42 80 Q40 36 60 34 Q80 36 78 80Z" fill="#b8c0cf"/><rect x="46" y="56" width="28" height="5" rx="2" fill="#20242e"/>
+      <path d="M60 34 Q70 18 84 22 Q72 26 66 36Z" fill="${acc}"/>
+      <path d="M80 104 L94 98" stroke="#8a93a6" stroke-width="10" stroke-linecap="round"/>
+      <path d="M92 104 L116 30" stroke="#e6ebf2" stroke-width="6" stroke-linecap="round"/><path d="M86 98 L102 104" stroke="#6b4423" stroke-width="5" stroke-linecap="round"/>`
+  };
+  return `<svg class="${cls}" viewBox="0 0 120 160" role="img" aria-label="${esc(kind)}"><ellipse cx="60" cy="152" rx="40" ry="6" fill="rgba(0,0,0,.3)"/>${parts[kind]||parts.knight}</svg>`;
+}
+
+function applyTheme(t){
+  const r=document.documentElement.style;
+  r.setProperty('--bg',t.bg);r.setProperty('--ink',t.ink);r.setProperty('--acc',t.acc);
+  r.setProperty('--font',`'${t.font}',serif`);
+  document.querySelector('meta[name=theme-color]').content=t.bg;
+}
+
+/* ---------- motion ---------- */
+let up=null, lastSensor=0, sensorOK=false, simVal=0, simOn=false;
+function onOrient(e){
+  if(e.beta==null||e.gamma==null)return;
+  const b=e.beta*Math.PI/180,g=e.gamma*Math.PI/180;
+  up=[-Math.sin(g)*Math.cos(b),Math.sin(b),Math.cos(g)*Math.cos(b)];
+  lastSensor=performance.now();sensorOK=true;tick();
+}
+let motionAsked=false;
+function ensureMotion(){ // call straight from a tap
+  if(motionAsked)return Promise.resolve();
+  motionAsked=true;
+  const D=window.DeviceOrientationEvent;
+  const add=()=>addEventListener('deviceorientation',onOrient);
+  if(D&&typeof D.requestPermission==='function'){
+    return D.requestPermission().then(s=>{if(s==='granted')add()}).catch(()=>{});
+  }
+  if(D)add();
+  return Promise.resolve();
+}
+const norm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l)};
+const angle=(a,b)=>{const d=a[0]*b[0]+a[1]*b[1]+a[2]*b[2];return Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI};
+function currentUp(t){
+  if(sensorOK&&!simOn)return up;
+  if(!t)return null;
+  const s=simVal, a=t.start.u, b=t.end.u;
+  let v=a.map((x,i)=>x*(1-s)+b[i]*s);
+  if(Math.hypot(...v)<.05)v=[v[0]+.1,v[1],v[2]+.1];
+  return norm(v);
+}
+
+/* ---------- sound ---------- */
+let actx=null;
+function unlockAudio(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch{}}
+function beep(freq=880,dur=.18,type='square',vol=.25){
+  if(!actx)return;try{const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.value=freq;g.gain.value=vol;
+  g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+dur);o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+dur)}catch{}
+}
+const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch{}};
+let wake=null;
+async function keepAwake(){try{wake=await navigator.wakeLock?.request('screen')}catch{}}
+
+/* ---------- screens ---------- */
+function home(){
+  leaveNet();applyTheme(themeById(me.theme));
+  const t=themeById(me.theme);
+  app.innerHTML=`
+    <h1>Gyro Duel</h1>
+    <p class="muted">Pick a side, hold your starting pose, and strike with your phone the instant the signal fires. Best two out of three.</p>
+    <div class="hero">${art('cowboy','#ffe08a')}${art('wizard','#f2c14e')}${art('alien','#7dff6a')}</div>
+    <div class="stack">
+      <div><label for="nm">Your name</label><input id="nm" maxlength="16" placeholder="Duelist" value="${esc(me.name)}" autocomplete="nickname"></div>
+      <button id="pick" class="ghost">Your theme: ${esc(t.name)}</button>
+      <div class="row"><button id="host">Start a duel</button><button id="join">Join a duel</button></div>
+      <button id="cpu" class="ghost">Practice against the computer</button>
+      <p class="small muted">Each player uses their own phone. One starts a duel and reads out the code, the other joins with it.</p>
+    </div>`;
+  $('nm').oninput=e=>{me.name=e.target.value.trim();store.set('name',me.name)};
+  $('pick').onclick=()=>pickTheme(home);
+  $('host').onclick=()=>{unlockAudio();ensureMotion();hostScreen()};
+  $('join').onclick=()=>{unlockAudio();ensureMotion();joinScreen()};
+  $('cpu').onclick=()=>{unlockAudio();ensureMotion();startDuel({cpu:true})};
+}
+
+function pickTheme(back){
+  const draw=()=>{
+    applyTheme(themeById(me.theme));
+    app.innerHTML=`<div class="top"><h2>Pick your theme</h2><button class="ghost" id="done">Done</button></div>
+    <p class="muted">Your rival picks their own. Wizards can duel cowboys.</p>
+    <div class="themes">${allThemes().map(t=>`<button class="tcard" style="background:${esc(t.bg)};--tink:${esc(t.ink)}" data-id="${esc(t.id)}" aria-pressed="${t.id===me.theme}">
+      ${art(t.art,t.acc,t.ink)}<b style="font-family:'${esc(t.font)}'">${esc(t.name)}</b><span>Signal: ${esc(t.signal)}</span></button>`).join('')}</div>
+    <div class="note" id="info" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:12px"><button class="ghost" id="add">Add a theme</button><button class="ghost" id="edit">Edit this theme</button></div>`;
+    const t=themeById(me.theme);
+    $('info').innerHTML=`<b>${esc(t.name)}</b><br>Start: ${esc(t.start.label)}<br>Strike: ${esc(t.end.label)}`;
+    app.querySelectorAll('.tcard').forEach(b=>b.onclick=()=>{me.theme=b.dataset.id;store.set('theme',me.theme);draw()});
+    $('done').onclick=back;
+    $('add').onclick=()=>{unlockAudio();ensureMotion();editTheme(null,draw)};
+    $('edit').onclick=()=>{unlockAudio();ensureMotion();editTheme(t,draw)};
+  };
+  draw();
+}
+
+function editTheme(t,back){
+  const isBuiltin=t&&BUILTIN.some(b=>b.id===t.id);
+  const base=t?JSON.parse(JSON.stringify(t)):{id:'c'+Date.now().toString(36),name:'',hero:'',signal:'Strike!',art:'knight',font:'Cinzel',bg:'#24324a',ink:'#f4f6fb',acc:'#ffb347',
+    start:{label:'Phone upright in front of you, pointing at the sky',u:[0,1,0]},end:{label:'Phone pointing at your rival, screen up',u:[0,0,1]}};
+  if(isBuiltin){base.id='c'+Date.now().toString(36);base.name=t.name+' (my version)'}
+  const fonts=['Cinzel','Rye','Orbitron','Archivo'];
+  app.innerHTML=`<div class="top"><h2>${t&&!isBuiltin?'Edit theme':'New theme'}</h2><button class="ghost" id="cancel">Cancel</button></div>
+  ${isBuiltin?'<p class="muted small">Built-in themes stay as they are, so this saves your own copy.</p>':''}
+  <form id="f">
+    <label for="tn">Theme name</label><input id="tn" required maxlength="28" placeholder="Pirate duel" value="${esc(base.name)}">
+    <div class="row"><div><label for="ts">Signal word</label><input id="ts" maxlength="10" value="${esc(base.signal)}"></div>
+    <div><label for="ta">Character</label><select id="ta">${['wizard','cowboy','alien','knight'].map(a=>`<option ${a===base.art?'selected':''}>${a}</option>`).join('')}</select></div></div>
+    <div class="row"><div><label for="tb">Background</label><input id="tb" type="color" value="${esc(base.bg)}"></div>
+    <div><label for="tc">Accent</label><input id="tc" type="color" value="${esc(base.acc)}"></div>
+    <div><label for="tf">Lettering</label><select id="tf">${fonts.map(a=>`<option ${a===base.font?'selected':''}>${a}</option>`).join('')}</select></div></div>
+    <label for="sl">Starting position</label><input id="sl" maxlength="90" value="${esc(base.start.label)}">
+    <button type="button" class="ghost" id="rs" style="margin-top:8px">Record starting position</button>
+    <label for="el">Strike position (the end point)</label><input id="el" maxlength="90" value="${esc(base.end.label)}">
+    <button type="button" class="ghost" id="re" style="margin-top:8px">Record strike position</button>
+    <p class="small muted" id="rmsg" style="margin-top:8px">To record, tap a button, then hold the phone in that position for 3 seconds.</p>
+    <div class="row" style="margin-top:12px"><button type="submit">Save theme</button>${t&&!isBuiltin?'<button type="button" class="ghost" id="del">Delete</button>':''}</div>
+  </form>`;
+  const rec=(which)=>{
+    const msg=$('rmsg');
+    if(!sensorOK){msg.textContent='No motion sensor found here. Open the game on your phone to record positions.';return}
+    let n=3;msg.textContent=`Hold it… ${n}`;
+    const iv=setInterval(()=>{n--;if(n>0){msg.textContent=`Hold it… ${n}`;beep(600,.08)}else{clearInterval(iv);base[which].u=up.slice();beep(1200,.15);buzz(80);
+      msg.textContent=`${which==='start'?'Starting':'Strike'} position recorded.`}},1000);
+  };
+  $('rs').onclick=()=>rec('start');$('re').onclick=()=>rec('end');
+  $('cancel').onclick=back;
+  if($('del'))$('del').onclick=()=>{custom=custom.filter(c=>c.id!==base.id);store.set('custom',custom);if(me.theme===base.id){me.theme='wizard';store.set('theme','wizard')}back()};
+  $('f').onsubmit=e=>{e.preventDefault();
+    Object.assign(base,{name:$('tn').value.trim()||'My theme',signal:$('ts').value.trim()||'Strike!',art:$('ta').value,bg:$('tb').value,acc:$('tc').value,font:$('tf').value});
+    base.start.label=$('sl').value.trim();base.end.label=$('el').value.trim();
+    if(angle(base.start.u,base.end.u)<45){$('rmsg').textContent='The two positions are too similar. Make the strike at least a quarter turn away from the start.';return}
+    custom=custom.filter(c=>c.id!==base.id).concat(base);store.set('custom',custom);me.theme=base.id;store.set('theme',base.id);back();
+  };
+}
+
+/* ---------- networking ---------- */
+let peer=null,conn=null,pingT=null,oneWay=0;
+const ALPHA='ABCDEFGHJKMNPQRSTUVWXYZ';
+const newCode=()=>Array.from({length:4},()=>ALPHA[Math.floor(Math.random()*ALPHA.length)]).join('');
+function leaveNet(){clearInterval(pingT);try{conn&&conn.close()}catch{}try{peer&&peer.destroy()}catch{}peer=conn=null;duel=null}
+function needPeer(){if(!window.Peer){app.querySelector('.note').textContent='Online play could not load. Check your connection and try again.';return false}return true}
+
+function hostScreen(){
+  const code=newCode();
+  app.innerHTML=`<div class="top"><h2>Start a duel</h2><button class="ghost" id="back">Back</button></div>
+    <p>Tell your rival this code:</p><div class="code" aria-live="polite">${code}</div>
+    <div class="note">Waiting for your rival to join…</div>`;
+  $('back').onclick=home;
+  if(!needPeer())return;
+  peer=new Peer('gyroduel-'+code);
+  peer.on('error',e=>{if(e.type==='unavailable-id'){leaveNet();hostScreen()}else app.querySelector('.note').textContent='Connection problem: '+e.type+'. Go back and try again.'});
+  peer.on('connection',c=>{if(conn){c.close();return}conn=c;c.on('open',()=>{wire(true);startDuel({host:true})})});
+}
+function joinScreen(){
+  app.innerHTML=`<div class="top"><h2>Join a duel</h2><button class="ghost" id="back">Back</button></div>
+    <form id="jf"><label for="jc">Duel code</label><input id="jc" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ABCD" style="font:800 32px 'Orbitron',monospace;letter-spacing:.2em;text-transform:uppercase">
+    <button style="margin-top:12px">Join</button></form><div class="note" style="margin-top:12px">Ask your rival to tap Start a duel and read you the code.</div>`;
+  $('back').onclick=home;
+  $('jf').onsubmit=e=>{e.preventDefault();if(!needPeer())return;
+    const code=$('jc').value.trim().toUpperCase();if(code.length!==4)return;
+    app.querySelector('.note').textContent='Connecting…';
+    peer=new Peer();
+    peer.on('open',()=>{conn=peer.connect('gyroduel-'+code,{reliable:true});conn.on('open',()=>{wire(false);startDuel({host:false})})});
+    peer.on('error',e=>{app.querySelector('.note').textContent=e.type==='peer-unavailable'?'No duel with that code. Check it and try again.':'Connection problem: '+e.type;try{peer.destroy()}catch{}peer=null});
+  };
+}
+function wire(isHost){
+  conn.on('data',m=>{
+    if(m.t==='ping'){conn.send({t:'pong',s:m.s});return}
+    if(m.t==='pong'){const rtt=performance.now()-m.s;oneWay=oneWay?oneWay*.7+rtt/2*.3:rtt/2;return}
+    duel&&duel.recv(m);
+  });
+  conn.on('close',()=>{if(duel){duel.say('Your rival left the duel.');duel.over=true}});
+  if(isHost){pingT=setInterval(()=>conn&&conn.open&&conn.send({t:'ping',s:performance.now()}),1000)}
+}
+
+/* ---------- duel ---------- */
+let duel=null;
+function startDuel(opts){
+  keepAwake();
+  const mt=themeById(me.theme);
+  const d=duel={host:opts.host||opts.cpu,cpu:!!opts.cpu,over:false,score:[0,0],phase:'intro',
+    myName:me.name||'You',rival:{name:opts.cpu?'Computer':'Rival',theme:opts.cpu?BUILTIN[(BUILTIN.findIndex(b=>b.id===mt.id)+1)%3]||BUILTIN[1]:BUILTIN[1]},
+    mine:null,theirs:null,mySet:false,theirSet:false};
+  const send=m=>{if(d.cpu)cpuRecv(m);else conn&&conn.open&&conn.send(m)};
+  d.send=send;
+  applyTheme(mt);
+  app.innerHTML=`<section id="duel">
+    <div class="rival" id="rv"></div>
+    <div class="me">
+      <div class="pips" id="mp" style="color:var(--acc)"></div>
+      <div id="sig" class="signal hide"></div>
+      ${art(mt.art,mt.acc,mt.ink,'fig')}
+      <p class="status" id="st" aria-live="assertive">Getting ready…</p>
+      <div class="meter" id="mt"><i></i></div>
+      <p class="pose" id="ps"></p>
+      <div id="res"></div>
+      <div class="sim hide" id="simw"><label for="sim">No motion sensor here, so use this slider as your phone: drag it to the right fast when the signal fires.</label>
+        <input id="sim" type="range" min="0" max="1" step="0.01" value="0"></div>
+      <div id="act" style="width:min(100%,360px);margin:12px auto 0"></div>
+    </div></section>`;
+  $('sim').oninput=e=>{simVal=+e.target.value;tick()};
+  d.say=txt=>{$('st').textContent=txt};
+  d.drawRival=()=>{const t=d.rival.theme;const rv=$('rv');
+    rv.style.setProperty('--rbg',t.bg);rv.style.setProperty('--rink',t.ink);rv.style.setProperty('--rfont',`'${t.font}',serif`);
+    rv.innerHTML=`${art(t.art,t.acc,t.ink)}<div class="who"><b>${esc(d.rival.name)}</b><span class="small">${esc(t.hero||t.name)}</span><div class="pips">${pips(d.score[1])}</div></div><span id="rstate" class="small"></span>`};
+  d.drawScore=()=>{$('mp').innerHTML=pips(d.score[0]);d.drawRival()};
+  d.drawRival();d.drawScore();
+  d.recv=m=>duelRecv(d,m);
+  // simulator if no sensor within a moment
+  setTimeout(()=>{if(!sensorOK){simOn=true;$('simw')&&$('simw').classList.remove('hide')}},1200);
+  send({t:'hello',name:me.name||'Rival',theme:mt});
+  if(d.host)setTimeout(()=>newRound(d),1500);
+  loop();
+}
+const pips=n=>[0,1].map(i=>`<span class="pip ${i<n?'on':''}"></span>`).join('');
+
+function duelRecv(d,m){
+  if(m.t==='hello'){d.rival.name=String(m.name||'Rival').slice(0,16);if(m.theme&&m.theme.start)d.rival.theme=sanitizeTheme(m.theme);d.drawRival();return}
+  if(m.t==='round'){if(!d.host)enterSet(d);return}
+  if(m.t==='set'){d.theirSet=true;setR('Ready');if(d.host)maybeGo(d);return}
+  if(m.t==='go'){if(!d.host)localGo(d,m.delay);return}
+  if(m.t==='res'){d.theirs=m;setR(m.false?'Moved too soon':m.ms!=null?'Done':'Too slow');if(d.host)resolve(d);return}
+  if(m.t==='outcome'){showOutcome(d,{...m,winner:m.winner==='host'?'them':m.winner==='guest'?'me':'none',myMs:m.guestMs,theirMs:m.hostMs,myFalse:m.guestFalse,theirFalse:m.hostFalse,score:[m.score[1],m.score[0]]});return}
+  if(m.t==='rematch'){d.score=[0,0];d.drawScore();$('act').innerHTML='';if(d.host)setTimeout(()=>newRound(d),800);return}
+}
+function sanitizeTheme(t){
+  const col=c=>/^#[0-9a-f]{6}$/i.test(c)?c:'#333333';
+  const vec=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)?norm(v):[0,1,0];
+  return {name:String(t.name||'').slice(0,28),hero:String(t.hero||'').slice(0,20),signal:String(t.signal||'').slice(0,10),
+    art:['wizard','cowboy','alien','knight'].includes(t.art)?t.art:'knight',font:['Cinzel','Rye','Orbitron','Archivo'].includes(t.font)?t.font:'Archivo',
+    bg:col(t.bg),ink:col(t.ink),acc:col(t.acc),start:{label:String(t.start?.label||''),u:vec(t.start?.u)},end:{label:String(t.end?.label||''),u:vec(t.end?.u)}};
+}
+const setR=s=>{const e=$('rstate');if(e)e.textContent=s};
+
+function newRound(d){
+  if(d.over)return;
+  d.mine=d.theirs=null;d.mySet=d.theirSet=false;
+  d.send({t:'round'});enterSet(d);
+}
+function enterSet(d){
+  const t=themeById(me.theme);
+  d.mine=d.theirs=null;d.mySet=false;d.theirSet=d.host?d.theirSet:false;
+  d.phase='set';d.holdSince=0;setR('');
+  $('sig').classList.add('hide');$('res').innerHTML='';$('act').innerHTML='';
+  simVal=0;if($('sim'))$('sim').value=0;
+  d.say(`Round ${d.score[0]+d.score[1]+1}. Get into your starting position.`);
+  $('ps').textContent=t.start.label;
+}
+function maybeGo(d){
+  if(d.phase!=='ready'||!d.theirSet)return;
+  const delay=1500+Math.random()*2500;
+  d.send({t:'go',delay});
+  // give the rival's phone time to receive it, so both signals fire together
+  setTimeout(()=>localGo(d,delay),d.cpu?0:Math.min(oneWay,300));
+}
+function localGo(d,delay){
+  d.phase='wait';d.drawAt=performance.now()+delay;
+  d.say('Steady… hold still.');
+}
+function finish(d,r){
+  if(d.mine)return;
+  d.mine=r;d.phase='sent';
+  if(r.false){d.say('You moved too soon!');beep(160,.4,'sawtooth');buzz([60,40,60])}
+  else if(r.ms!=null){d.say(`Struck in ${r.ms} ms. Waiting for your rival…`)}
+  else d.say('Too slow. Waiting for your rival…');
+  if(d.host)resolve(d);else d.send({t:'res',...r});
+}
+function resolve(d){
+  if(!d.mine||!d.theirs)return;
+  const a=d.mine,b=d.theirs;let w='none';
+  if(a.false&&b.false)w='none';else if(a.false)w='guest';else if(b.false)w='host';
+  else if(a.ms==null&&b.ms==null)w='none';else if(a.ms==null)w='guest';else if(b.ms==null)w='host';
+  else if(a.ms<b.ms)w='host';else if(b.ms<a.ms)w='guest';
+  if(w==='host')d.score[0]++;if(w==='guest')d.score[1]++;
+  const out={t:'outcome',winner:w,hostMs:a.ms??null,guestMs:b.ms??null,hostFalse:!!a.false,guestFalse:!!b.false,score:d.score.slice()};
+  d.send(out);
+  showOutcome(d,{winner:w==='host'?'me':w==='guest'?'them':'none',myMs:out.hostMs,theirMs:out.guestMs,myFalse:out.hostFalse,theirFalse:out.guestFalse,score:out.score});
+}
+function showOutcome(d,o){
+  d.phase='outcome';d.score=o.score;d.drawScore();
+  const fmt=(ms,f)=>f?'Too soon':ms==null?'No strike':ms+' ms';
+  $('res').innerHTML=`<div class="result"><div>You<b>${fmt(o.myMs,o.myFalse)}</b></div><div>${esc(d.rival.name)}<b>${fmt(o.theirMs,o.theirFalse)}</b></div></div>`;
+  $('ps').textContent='';
+  const won=o.score[0]>=2,lost=o.score[1]>=2;
+  if(o.winner==='me'){beep(660,.12);setTimeout(()=>beep(990,.2),130)}else if(o.winner==='them')beep(220,.3,'triangle');
+  if(won||lost){
+    d.say(won?'You win the duel!':`${d.rival.name} wins the duel.`);
+    $('sig').textContent=won?'Victory':'Defeat';$('sig').classList.remove('hide');
+    $('act').innerHTML=`<div class="stack"><button id="again">Rematch</button><button class="ghost" id="quit">Leave</button></div>`;
+    $('again').onclick=()=>{d.send({t:'rematch'});d.score=[0,0];d.drawScore();$('act').innerHTML='';d.say('Rematch! Waiting…');if(d.host)setTimeout(()=>newRound(d),800)};
+    $('quit').onclick=home;
+    return;
+  }
+  d.say(o.winner==='me'?'You take the round!':o.winner==='them'?`${d.rival.name} takes the round.`:'No winner this time. Go again.');
+  if(d.host)setTimeout(()=>newRound(d),3500);
+}
+
+/* the check that runs on every sensor reading and every frame */
+function tick(){
+  const d=duel;if(!d||d.over)return;
+  const t=themeById(me.theme),u=currentUp(t);if(!u)return;
+  const now=performance.now(),m=$('mt');if(!m)return;
+  if(d.phase==='set'||d.phase==='ready'){
+    const a=angle(u,t.start.u),ok=a<=START_TOL;
+    m.firstChild.style.width=Math.max(0,100-a/1.8)+'%';m.classList.toggle('ok',ok);
+    if(d.phase==='set'){
+      if(ok){d.holdSince=d.holdSince||now;if(now-d.holdSince>=HOLD_MS){d.phase='ready';d.mySet=true;d.say('In position. Waiting for your rival…');beep(500,.06);
+        if(d.host)maybeGo(d);else d.send({t:'set'})}}
+      else d.holdSince=0;
+    }else if(!ok&&a>START_TOL+15){d.phase='set';d.holdSince=0;d.mySet=false;d.say('Back into your starting position.')}
+  }else if(d.phase==='wait'){
+    const a=angle(u,t.start.u);
+    if(a>START_TOL+15){finish(d,{false:true});return}
+    if(now>=d.drawAt){
+      d.phase='draw';d.drawT=d.drawAt;
+      const s=$('sig');s.textContent=t.signal;s.classList.remove('hide');s.classList.remove('flash');void s.offsetWidth;s.classList.add('flash');
+      $('ps').textContent=t.end.label;d.say('');beep(1046,.22);buzz(120);
+    }
+  }else if(d.phase==='draw'){
+    const a=angle(u,t.end.u);
+    m.firstChild.style.width=Math.max(0,100-a/1.8)+'%';m.classList.toggle('ok',a<=END_TOL);
+    if(a<=END_TOL)finish(d,{ms:Math.round(now-d.drawT)});
+    else if(now-d.drawT>TIMEOUT_MS)finish(d,{ms:null});
+  }
+}
+let looping=false;
+function loop(){if(looping)return;looping=true;const f=()=>{if(!duel){looping=false;return}tick();requestAnimationFrame(f)};requestAnimationFrame(f)}
+
+/* ---------- computer rival ---------- */
+function cpuRecv(m){
+  const d=duel;if(!d)return;
+  const reply=(msg,ms)=>setTimeout(()=>duel===d&&duelRecv(d,msg),ms);
+  if(m.t==='hello')reply({t:'hello',name:'Computer',theme:d.rival.theme},50);
+  if(m.t==='round')reply({t:'set'},600+Math.random()*1400);
+  if(m.t==='go'){
+    if(Math.random()<.07)reply({t:'res',false:true},m.delay*Math.random());
+    else{const ms=Math.round(330+Math.random()*420);reply({t:'res',ms},m.delay+ms)}
+  }
+  if(m.t==='rematch')null;
+}
+
+home();
+}
+</script>
+</body>
+</html>
