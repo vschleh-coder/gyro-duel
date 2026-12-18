@@ -85,7 +85,7 @@ const BUILTIN = [
    start:{label:'Blaster tucked at your chest, phone turned on its side',u:[1,0,0]},
    end:{label:'Snap it level and aim: phone pointing forward, screen up',u:[0,0,1]}}
 ];
-const START_TOL=35, END_TOL=30, HOLD_MS=800, TIMEOUT_MS=4000;
+const START_TOL=40, END_TOL=35, HOLD_MS=800, TIMEOUT_MS=4000;
 
 const store={get(k,d){try{const v=localStorage.getItem('gyroduel.'+k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem('gyroduel.'+k,JSON.stringify(v))}catch{}}};
 let custom=store.get('custom',[]);
@@ -140,20 +140,42 @@ function applyTheme(t){
 
 /* ---------- motion ---------- */
 let up=null, lastSensor=0, sensorOK=false, simVal=0, simOn=false;
+// Two sources are fused. The tilt reading (deviceorientation) is steady but smoothed, so it lags
+// fast moves. The raw gyroscope (devicemotion rotationRate) reacts at once, so between tilt readings
+// the up direction is turned by the measured spin, and gently pulled back to the tilt reading.
+let upOri=null, oriAt=0, lastM=0, spin=0; // spin = how fast the phone is turning, degrees per second
 function onOrient(e){
   if(e.beta==null||e.gamma==null)return;
   const b=e.beta*Math.PI/180,g=e.gamma*Math.PI/180;
-  up=[-Math.sin(g)*Math.cos(b),Math.sin(b),Math.cos(g)*Math.cos(b)];
-  lastSensor=performance.now();sensorOK=true;tick();
+  upOri=[-Math.sin(g)*Math.cos(b),Math.sin(b),Math.cos(g)*Math.cos(b)];oriAt=performance.now();
+  if(!up)up=upOri.slice();
+  lastSensor=oriAt;sensorOK=true;
+  if(!gyroLive){up=upOri.slice();tick()}
+}
+let gyroLive=false;
+function onMotion(e){
+  const now=performance.now(),r=e.rotationRate;
+  const dt=lastM?Math.min((now-lastM)/1000,.05):0;lastM=now;
+  if(!r||r.alpha==null||!up){return}
+  gyroLive=true;
+  const w=[r.beta,r.gamma,r.alpha].map(x=>x*Math.PI/180); // spin around the phone's x, y and z axes
+  spin=Math.hypot(r.alpha,r.beta,r.gamma);
+  // a fixed direction seen from a spinning phone turns the other way: dv = -(w x v) dt
+  const c=[w[1]*up[2]-w[2]*up[1],w[2]*up[0]-w[0]*up[2],w[0]*up[1]-w[1]*up[0]];
+  let v=up.map((x,i)=>x-c[i]*dt);
+  if(upOri&&now-oriAt<250){const k=spin<40?.12:.02;v=v.map((x,i)=>x*(1-k)+upOri[i]*k)}
+  up=norm(v);lastSensor=now;sensorOK=true;tick();
 }
 let motionAsked=false;
 function ensureMotion(){ // call straight from a tap
   if(motionAsked)return Promise.resolve();
   motionAsked=true;
   const D=window.DeviceOrientationEvent;
-  const add=()=>addEventListener('deviceorientation',onOrient);
+  const add=()=>{addEventListener('deviceorientation',onOrient);addEventListener('devicemotion',onMotion)};
+  const M=window.DeviceMotionEvent;
   if(D&&typeof D.requestPermission==='function'){
-    return D.requestPermission().then(s=>{if(s==='granted')add()}).catch(()=>{});
+    const pm=M&&typeof M.requestPermission==='function'?M.requestPermission().catch(()=>{}):null;
+    return Promise.all([D.requestPermission(),pm]).then(([s])=>{if(s==='granted')add()}).catch(()=>{});
   }
   if(D)add();
   return Promise.resolve();
@@ -163,11 +185,16 @@ const angle=(a,b)=>{const d=a[0]*b[0]+a[1]*b[1]+a[2]*b[2];return Math.acos(Math.
 function currentUp(t){
   if(sensorOK&&!simOn)return up;
   if(!t)return null;
-  const s=simVal, a=t.start.u, b=t.end.u;
+  const s=simVal, P=myMoves(t), a=P.start, b=P.end;
   let v=a.map((x,i)=>x*(1-s)+b[i]*s);
   if(Math.hypot(...v)<.05)v=[v[0]+.1,v[1],v[2]+.1];
   return norm(v);
 }
+
+/* each phone can learn its owner's own start and draw for a theme */
+const movesKey=t=>'moves.'+t.id;
+const myMoves=t=>{const m=t.id&&store.get(movesKey(t),null);return m&&m.start&&m.end?m:{start:t.start.u,end:t.end.u}};
+const hasMoves=t=>!!store.get(movesKey(t),null);
 
 /* ---------- sound ---------- */
 let actx=null;
@@ -200,15 +227,17 @@ function home(){
       <button id="pick" class="ghost">Your theme: ${esc(t.name)}</button>
       <div class="row"><button id="host">Start a duel</button><button id="join">Join a duel</button></div>
       <button id="cpu" class="ghost">Practice against the computer</button>
+ <button id="tm" class="ghost">Teach the game my moves</button>
       <button id="vc" class="ghost" aria-pressed="${voiceOn}">Voice calls: ${voiceOn?'on':'off'}</button>
       <p class="small muted">Each player uses their own phone. One starts a duel and reads out the code, the other joins with it.</p>
     </div>`;
   $('nm').oninput=e=>{me.name=e.target.value.trim();store.set('name',me.name)};
   $('pick').onclick=()=>pickTheme(home);
+  $('tm').onclick=()=>{unlockAudio();ensureMotion();teachMoves(home,home)};
   $('vc').onclick=()=>{voiceOn=!voiceOn;store.set('voice',voiceOn);home();if(voiceOn){primeVoice();say('Voice calls on')}};
-  $('host').onclick=()=>{unlockAudio();ensureMotion();hostScreen()};
-  $('join').onclick=()=>{unlockAudio();ensureMotion();joinScreen()};
-  $('cpu').onclick=()=>{unlockAudio();ensureMotion();startDuel({cpu:true})};
+  $('host').onclick=()=>{unlockAudio();ensureMotion();withMoves(hostScreen)};
+  $('join').onclick=()=>{unlockAudio();ensureMotion();withMoves(joinScreen)};
+  $('cpu').onclick=()=>{unlockAudio();ensureMotion();withMoves(()=>startDuel({cpu:true}))};
 }
 
 function pickTheme(back){
@@ -219,11 +248,13 @@ function pickTheme(back){
     <div class="themes">${allThemes().map(t=>`<button class="tcard" style="background:${esc(t.bg)};--tink:${esc(t.ink)}" data-id="${esc(t.id)}" aria-pressed="${t.id===me.theme}">
       ${art(t.art,t.acc,t.ink)}<b style="font-family:'${esc(t.font)}'">${esc(t.name)}</b><span>Signal: ${esc(t.signal)}</span></button>`).join('')}</div>
     <div class="note" id="info" style="margin-top:12px"></div>
-    <div class="row" style="margin-top:12px"><button class="ghost" id="add">Add a theme</button><button class="ghost" id="edit">Edit this theme</button></div>`;
+    <div class="row" style="margin-top:12px"><button class="ghost" id="add">Add a theme</button><button class="ghost" id="edit">Edit this theme</button></div>
+    <button class="ghost" id="teach" style="margin-top:12px">Teach the game my moves for this theme</button>`;
     const t=themeById(me.theme);
     $('info').innerHTML=`<b>${esc(t.name)}</b><br>Start: ${esc(t.start.label)}<br>Strike: ${esc(t.end.label)}`;
     app.querySelectorAll('.tcard').forEach(b=>b.onclick=()=>{me.theme=b.dataset.id;store.set('theme',me.theme);draw()});
     $('done').onclick=back;
+    $('teach').onclick=()=>{unlockAudio();ensureMotion();teachMoves(draw,draw)};
     $('add').onclick=()=>{unlockAudio();ensureMotion();editTheme(null,draw)};
     $('edit').onclick=()=>{unlockAudio();ensureMotion();editTheme(t,draw)};
   };
@@ -266,10 +297,52 @@ function editTheme(t,back){
     Object.assign(base,{name:$('tn').value.trim()||'My theme',signal:$('ts').value.trim()||'Strike!',art:$('ta').value,bg:$('tb').value,acc:$('tc').value,font:$('tf').value});
     base.start.label=$('sl').value.trim();base.end.label=$('el').value.trim();
     if(angle(base.start.u,base.end.u)<45){$('rmsg').textContent='The two positions are too similar. Make the strike at least a quarter turn away from the start.';return}
-    custom=custom.filter(c=>c.id!==base.id).concat(base);store.set('custom',custom);me.theme=base.id;store.set('theme',base.id);back();
+    custom=custom.filter(c=>c.id!==base.id).concat(base);store.set('custom',custom);try{localStorage.removeItem('gyroduel.'+movesKey(base))}catch{}me.theme=base.id;store.set('theme',base.id);back();
   };
 }
 
+function withMoves(next){
+  const t=themeById(me.theme);
+  if(hasMoves(t))return next();
+  // give the sensor a moment to report; with no sensor (a computer), play with the slider
+  setTimeout(()=>{if(!sensorOK)return next();teachMoves(next,home)},600);
+}
+function teachMoves(next,back){
+  const t=themeById(me.theme);applyTheme(t);
+  app.innerHTML=`<div class="top"><h2>Teach your moves</h2><button class="ghost" id="back">Back</button></div>
+    <p class="muted">Hold the phone the way you really will in a ${esc(t.name.toLowerCase())}. The game learns your grip, so any hand position works.</p>
+    <div class="hero" style="min-height:22vh">${art(t.art,t.acc,t.ink)}</div>
+    <p class="status" id="tst" aria-live="assertive" style="text-align:center"></p>
+    <div class="meter" id="tmt"><i></i></div>
+    <p class="pose" id="tps" style="text-align:center"></p>
+    <div class="stack" id="tact" style="margin-top:16px"></div>`;
+  $('back').onclick=()=>{stop();back()};
+  let step='start',since=0,acc=[0,0,0],rec={},raf=0,last=null;
+  const msg=x=>$('tst').textContent=x;
+  const still=(u)=>{const s=gyroLive?spin:(last?angle(u,last)*60:0);last=u;return s<35};
+  const begin=()=>{step='start';since=0;rec={};$('tact').innerHTML='';
+    msg('Step 1: get into your starting position and hold still.');$('tps').textContent=t.start.label;say('Get in your starting position, and hold still.')};
+  const stop=()=>cancelAnimationFrame(raf);
+  const loopT=()=>{raf=requestAnimationFrame(loopT);
+    if(!sensorOK||!up){msg('Waiting for the motion sensor… open this on your phone.');return}
+    const u=up.slice(),now=performance.now(),bar=$('tmt').firstChild;
+    if(step==='start'){
+      if(still(u)){since=since||now;acc=acc.map((x,i)=>x+u[i]);bar.style.width=Math.min(100,(now-since)/12)+'%';
+        if(now-since>1200){rec.start=norm(acc);step='end';since=0;beep(700,.1);buzz(60);
+          msg(`Step 2: now do your ${t.signal.replace(/!+$/,'')} move and freeze at the end.`);$('tps').textContent=t.end.label;say(`Now ${t.signal}`)}}
+      else{since=0;acc=[0,0,0];bar.style.width='0%'}
+    }else if(step==='end'){
+      const far=angle(u,rec.start)>45;
+      if(far&&still(u)){since=since||now;acc=since===now?u.slice():acc.map((x,i)=>x+u[i]);bar.style.width=Math.min(100,(now-since)/6)+'%';
+        if(now-since>600){rec.end=norm(acc);step='done';beep(1100,.15);buzz(100);
+          msg('Got it! Those are your moves for this theme.');$('tps').textContent='';say('Got it!');
+          $('tact').innerHTML='<button id="ok">Use these moves</button><button class="ghost" id="redo">Redo</button>';
+          $('ok').onclick=()=>{store.set(movesKey(t),rec);stop();next()};$('redo').onclick=begin}}
+      else{since=0;bar.style.width=far?'5%':'0%'}
+    }
+  };
+  begin();loopT();
+}
 /* ---------- networking ---------- */
 let peer=null,conn=null,pingT=null,oneWay=0;
 const ALPHA='ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -442,9 +515,10 @@ function showOutcome(d,o){
 function tick(){
   const d=duel;if(!d||d.over)return;
   const t=themeById(me.theme),u=currentUp(t);if(!u)return;
+  const P=myMoves(t);
   const now=performance.now(),m=$('mt');if(!m)return;
   if(d.phase==='set'||d.phase==='ready'){
-    const a=angle(u,t.start.u),ok=a<=START_TOL;
+    const a=angle(u,P.start),ok=a<=START_TOL;
     m.firstChild.style.width=Math.max(0,100-a/1.8)+'%';m.classList.toggle('ok',ok);
     if(d.phase==='set'){
       if(ok){d.holdSince=d.holdSince||now;if(now-d.holdSince>=HOLD_MS){d.phase='ready';d.mySet=true;d.say('In position. Waiting for your rival…');beep(500,.06);
@@ -452,7 +526,7 @@ function tick(){
       else d.holdSince=0;
     }else if(!ok&&a>START_TOL+15){d.phase='set';d.holdSince=0;d.mySet=false;d.say('Back into your starting position.')}
   }else if(d.phase==='wait'){
-    const a=angle(u,t.start.u);
+    const a=angle(u,P.start);
     if(a>START_TOL+15){finish(d,{false:true});return}
     if(now>=d.drawAt){
       d.phase='calling';
@@ -462,9 +536,9 @@ function tick(){
       if(spoke){setTimeout(go,700)}else go();
     }
   }else if(d.phase==='calling'){
-    if(angle(u,t.start.u)>START_TOL+15)finish(d,{false:true});
+    if(angle(u,P.start)>START_TOL+15)finish(d,{false:true});
   }else if(d.phase==='draw'){
-    const a=angle(u,t.end.u);
+    const a=angle(u,P.end);
     m.firstChild.style.width=Math.max(0,100-a/1.8)+'%';m.classList.toggle('ok',a<=END_TOL);
     if(a<=END_TOL)finish(d,{ms:Math.round(now-d.drawT)});
     else if(now-d.drawT>TIMEOUT_MS)finish(d,{ms:null});
